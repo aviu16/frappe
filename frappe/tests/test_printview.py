@@ -1,7 +1,9 @@
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.tests import IntegrationTestCase
+from frappe.utils.weasyprint import PrintFormatGenerator
 from frappe.www.printview import get_html_and_style
+from unittest.mock import patch
 
 
 class PrintViewTest(IntegrationTestCase):
@@ -30,3 +32,24 @@ class PrintViewTest(IntegrationTestCase):
 
 		# cancelled doc can't be printed by default
 		self.assertRaises(frappe.PermissionError, frappe.attach_print, doc.doctype, doc.name)
+
+	def test_builder_header_footer_render_without_letterhead(self):
+		generator = PrintFormatGenerator.__new__(PrintFormatGenerator)
+		generator.letterhead = None
+		generator.layout = {"header": "<div>Header</div>", "footer": "<div>Footer</div>"}
+		generator.context = frappe._dict(
+			{
+				"layout": frappe._dict(generator.layout),
+				"doc": frappe._dict({}),
+				"letterhead": None,
+			}
+		)
+
+		with patch("frappe.utils.weasyprint.frappe.render_template") as render_template:
+			render_template.side_effect = ["header-html", "footer-html"]
+			header_html, footer_html = generator.get_header_footer_html()
+
+		self.assertEqual(header_html, "header-html")
+		self.assertEqual(footer_html, "footer-html")
+		render_template.assert_any_call("templates/print_format/print_header.html", generator.context)
+		render_template.assert_any_call("templates/print_format/print_footer.html", generator.context)
